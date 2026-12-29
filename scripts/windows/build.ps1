@@ -1,4 +1,4 @@
-# Optional fallback when draft assets cannot be read by a read-only Actions token.
+# Produce both files from this checkout and test them before upload.
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Use the hosted workflow' }
 $PSNativeCommandUseErrorActionPreference = $true
