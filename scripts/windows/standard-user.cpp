@@ -10,7 +10,7 @@
 int wmain(int argc, wchar_t** argv) {
     if (argc != 3 || !GetEnvironmentVariableW(L"AIMP_CHECK_USER", nullptr, 0)) return 1;
     HANDLE self, ordinary;
-    REQUIRE(OpenProcessToken(GetCurrentProcess(), TOKEN_DUPLICATE | TOKEN_QUERY, &self))
+    REQUIRE(OpenProcessToken(GetCurrentProcess(), TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ADJUST_DEFAULT | TOKEN_ASSIGN_PRIMARY, &self))
     BYTE admin[SECURITY_MAX_SID_SIZE], medium[SECURITY_MAX_SID_SIZE];
     DWORD size = sizeof(admin);
     REQUIRE(CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, admin, &size))
