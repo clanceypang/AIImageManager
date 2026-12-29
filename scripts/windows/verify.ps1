@@ -37,14 +37,31 @@ function Invoke-SetupCheck([string]$file) {
     if (!$proc.WaitForExit(240000) -or $proc.ExitCode -ne 0) { throw 'NSIS failed or timed out' }
 }
 function Invoke-GalleryCheck([string]$stage) {
+    $runtimeVersion = @(
+        foreach ($hive in @('HKLM:\SOFTWARE\WOW6432Node','HKCU:\SOFTWARE','HKLM:\SOFTWARE')) {
+            Get-ItemPropertyValue "$hive\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" -Name pv -ErrorAction SilentlyContinue
+        }
+    ) | Where-Object { $_ -match '^\d+[.]\d+[.]\d+[.]\d+$' -and $_ -ne '0.0.0.0' }
+    if (!$runtimeVersion) { throw 'Missing WebView2 registration after setup' }
+    Write-Host "Installed WebView2 $runtimeVersion"
     $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)
     $listener.Start()
     $port = $listener.LocalEndpoint.Port
     $listener.Stop()
-    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$port --remote-debugging-address=127.0.0.1"
+    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$port --remote-debugging-address=127.0.0.1 --disable-gpu --disable-backgrounding-occluded-windows"
     $proc = Start-Process -FilePath $app -WindowStyle Hidden -PassThru
     try {
+        for ($attempt=0; $attempt -lt 30; ++$attempt) {
+            $proc.Refresh()
+            if ($proc.HasExited) { throw "Application startup failed with exit code $($proc.ExitCode)" }
+            if ($proc.MainWindowHandle -and (Test-Path "$profile/app.db")) { break }
+            Start-Sleep -Milliseconds 500
+        }
+        $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($proc.Id) AND Name='msedgewebview2.exe'")
+        $requested = @($children | Where-Object { $_.CommandLine -like "*--remote-debugging-port=$port*" })
+        Write-Host "Window $([bool]$proc.MainWindowHandle), profile $(Test-Path "$profile/app.db"), WebView2 children $($children.Count), debug flag $($requested.Count)"
         node scripts/windows/check-ui.mjs $port $fresh $legacy $stage
+        if ($proc.HasExited) { throw "Application stopped unexpectedly with exit code $($proc.ExitCode)" }
         if ($LASTEXITCODE -ne 0) { throw 'Application check failed' }
         if ((Get-FixtureDigest) -ne $before) { throw 'Fixture or other profile changed' }
     } finally {

@@ -5,16 +5,33 @@ if (process.env.RUNNER_ENVIRONMENT !== "github-hosted") throw Error("Hosted test
 const [port, fresh, legacy, stage] = process.argv.slice(2);
 assert.match(port, /^\d{4,5}$/);
 let target;
+let last;
+function describe(message) {
+  if (last !== message) console.log(message);
+  last = message;
+}
+const appUrl = /^https?:[/][/]tauri[.]localhost(?:[/]|$)/;
 for(let i=0; i<120; i++){
   try {
-    const entries = await (await fetch("http://127.0.0.1:"+port+"/json/list")).json();
-    target = entries.find(t => t.type === "page" && /^https?:\/\/tauri\.localhost\//.test(t.url));
-    if (target) break;
-  } catch { /* WebView is initializing */ }
+    const response=await fetch("http://127.0.0.1:"+port+"/json/list",{
+      redirect:"error",signal:AbortSignal.timeout(2000)
+    });
+    if(!response.ok)throw Error("CDP HTTP "+response.status);
+    const entries=await response.json();
+    describe("CDP targets: "+entries.map(t=>{
+      const kind=["webview","page","iframe"].includes(t.type)?t.type:"other";
+      return kind+" "+(appUrl.test(t.url)?"public app":t.url==="about:blank"?"blank":"other URL");
+    }).join(", "));
+    target=entries.find(t=>["webview","page"].includes(t.type) && appUrl.test(t.url));
+    if(target)break;
+  } catch(e) {
+    describe(e.cause?.code==="ECONNREFUSED"?"CDP port not listening":"CDP endpoint unavailable");
+  }
   await pause(500);
 }
-assert.ok(target,"WebView did not start");
+assert.ok(target,"Expected the installed public app on the WebView2 debugging port");
 const endpoint = new URL(target.webSocketDebuggerUrl);
+assert.equal(endpoint.protocol,"ws:");
 assert.ok(["localhost","127.0.0.1"].includes(endpoint.hostname) && endpoint.port === port);
 const socket = new WebSocket(endpoint.href);
 await new Promise((resolve,reject) => {socket.onopen=resolve;socket.onerror=()=>reject(Error("WebView connection failed"));});
@@ -41,6 +58,9 @@ try {
     await pause(500);
   }
   assert.ok(ready,"UI not ready");
+  assert.ok(appUrl.test(await evaluate("location.href")));
+  assert.ok(await evaluate('document.getElementById("root").innerText.trim().length > 0'),"Empty application UI");
+  console.log("Installed UI loaded and rendered on the expected origin");
   assert.equal(await invoke("get_version"),"0.1.0");
   const info=await invoke("system_info");
   assert.ok(info.data_dir.endsWith("com.clanceypang.aiimagemanager.public"));
