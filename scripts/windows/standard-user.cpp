@@ -41,7 +41,7 @@ int wmain(int argc, wchar_t** argv) {
     cmd += L"\" -NoProfile -NonInteractive -File scripts\\windows\\verify.ps1 -StandardUser";
     if (std::wstring(argv[2]) == L"True") cmd += L" -Preflight";
     REQUIRE(CreateProcessAsUserW(ordinary, argv[1], cmd.data(), nullptr, nullptr,
-        TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &startup, &child))
+        TRUE, 0, nullptr, nullptr, &startup, &child))
     CloseHandle(startup.hStdInput);
     CloseHandle(ordinary);
     CloseHandle(child.hThread);
@@ -49,5 +49,6 @@ int wmain(int argc, wchar_t** argv) {
     DWORD result;
     REQUIRE(GetExitCodeProcess(child.hProcess, &result))
     CloseHandle(child.hProcess);
+    if (result) std::fprintf(stderr, "Verification process exited with code %lu\n", result);
     return static_cast<int>(result);
 }

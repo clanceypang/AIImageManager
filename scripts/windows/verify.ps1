@@ -18,19 +18,23 @@ if (!$StandardUser -and $admin) {
     $env:AIMP_CHECK_LOCAL = $env:LOCALAPPDATA
     $env:AIMP_CHECK_ROAMING = $env:APPDATA
     & .agent-tmp/standard-user.exe "$PSHOME\pwsh.exe" $Preflight.IsPresent.ToString()
-    if ($LASTEXITCODE) { throw 'Standard user verification failed' }
+    if ($LASTEXITCODE) { throw "Standard user verification failed ($LASTEXITCODE)" }
     return
 }
 # Do not inherit the elevated parent console or print identity information.
 function Invoke-CheckProcess([string]$Executable, [string[]]$Arguments, [string]$Line) {
     $si = [Diagnostics.ProcessStartInfo]::new($Executable)
     $si.UseShellExecute = $false
-    $si.CreateNoWindow = $true
+    $si.CreateNoWindow = $false
     $si.RedirectStandardInput = $true
     $si.RedirectStandardOutput = $true
     $si.RedirectStandardError = $true
     foreach ($arg in $Arguments) { $si.ArgumentList.Add($arg) }
-    $child = [Diagnostics.Process]::Start($si)
+    try { $child = [Diagnostics.Process]::Start($si) }
+    catch {
+        $reason = $_.Exception.GetBaseException()
+        throw "Cannot start $(Split-Path -Leaf $Executable) (Windows error $($reason.NativeErrorCode))"
+    }
     try {
         $out = $child.StandardOutput.ReadToEndAsync()
         $err = $child.StandardError.ReadToEndAsync()
@@ -44,6 +48,7 @@ function Invoke-CheckProcess([string]$Executable, [string[]]$Arguments, [string]
         $out.Result
     } finally { $child.Dispose() }
 }
+Write-Host "Starting account checks, elevated role $admin"
 $groups = Invoke-CheckProcess "$env:SystemRoot\System32\whoami.exe" @('/groups','/fo','csv')
 if ($admin -or !($groups -match 'S-1-16-8192"')) { throw 'Require a medium-integrity standard account' }
 if ($StandardUser -and ($env:AIMP_CHECK_USER -ne $identity.User.Value -or $env:AIMP_CHECK_LOCAL -ne $env:LOCALAPPDATA -or $env:AIMP_CHECK_ROAMING -ne $env:APPDATA)) { throw 'Test user or profile changed' }
