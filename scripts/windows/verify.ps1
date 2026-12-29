@@ -1,6 +1,33 @@
+param([switch]$StandardUser, [switch]$Preflight)
 # Only on a disposable, GitHub-hosted VM. Never run installation on a developer profile.
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:GITHUB_EVENT_NAME -ne 'workflow_dispatch') { throw 'Hosted test only' }
+
+$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+$admin = [Security.Principal.WindowsPrincipal]::new($identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if (!$StandardUser -and $admin) {
+    # Build a test-only launcher, never part of either package.
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if (!$vs) { throw 'C++ tools unavailable' }
+    & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
+    cl.exe /nologo /std:c++17 /EHsc /W4 /Fo.agent-tmp\standard-user.obj /Fe.agent-tmp\standard-user.exe scripts\windows\standard-user.cpp Advapi32.lib
+    if ($LASTEXITCODE) { throw 'Unable to build the standard user launcher' }
+    $env:AIMP_CHECK_USER = $identity.User.Value
+    $env:AIMP_CHECK_LOCAL = $env:LOCALAPPDATA
+    $env:AIMP_CHECK_ROAMING = $env:APPDATA
+    & .agent-tmp/standard-user.exe "$PSHOME\pwsh.exe" $Preflight.IsPresent.ToString()
+    if ($LASTEXITCODE) { throw 'Standard user verification failed' }
+    return
+}
+if ($admin -or !((whoami.exe /groups /fo csv) -match 'S-1-16-8192"')) { throw 'Require a medium-integrity standard account' }
+if ($StandardUser -and ($env:AIMP_CHECK_USER -ne $identity.User.Value -or $env:AIMP_CHECK_LOCAL -ne $env:LOCALAPPDATA -or $env:AIMP_CHECK_ROAMING -ne $env:APPDATA)) { throw 'Test user or profile changed' }
+Write-Host 'Same user and profile, medium integrity, administrator role disabled'
+if ($Preflight) {
+
+    if (!(Test-Path scripts/windows/check-ui.mjs)) { throw 'No access to testing scripts' }
+    return
+}
 $dir = (Resolve-Path .agent-tmp/packages).Path
 $dest = Join-Path $env:LOCALAPPDATA 'AIImageManager Public'
 $app = Join-Path $dest 'aiimage-public.exe'
@@ -57,6 +84,8 @@ function Invoke-GalleryCheck([string]$stage) {
             if ($proc.MainWindowHandle -and (Test-Path "$profile/app.db")) { break }
             Start-Sleep -Milliseconds 500
         }
+        $owner = Invoke-CimMethod -InputObject (Get-CimInstance Win32_Process -Filter "ProcessId=$($proc.Id)") -MethodName GetOwnerSid
+        if ($owner.Sid -ne $identity.User.Value) { throw 'Application has an unexpected owner' }
         $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($proc.Id) AND Name='msedgewebview2.exe'")
         $requested = @($children | Where-Object { $_.CommandLine -like "*--remote-debugging-port=$port*" })
         Write-Host "Window $([bool]$proc.MainWindowHandle), profile $(Test-Path "$profile/app.db"), WebView2 children $($children.Count), debug flag $($requested.Count)"

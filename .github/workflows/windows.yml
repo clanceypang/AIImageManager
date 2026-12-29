@@ -33,6 +33,8 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+      - name: Check standard user launch on this VM
+        run: ./scripts/windows/verify.ps1 -Preflight
       - name: Verify draft asset digests
         if: inputs.method == 'draft'
         env:
