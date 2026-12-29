@@ -7,7 +7,11 @@ $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $admin = [Security.Principal.WindowsPrincipal]::new($identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (!$StandardUser -and $admin) {
     # Use Windows' built-in Basic User level, with no alternate account.
-    if (!((runas.exe /showtrustlevels) -match '0x20000\b')) { throw 'Basic User level unavailable' }
+    $levels = runas.exe /showtrustlevels
+    $status = $LASTEXITCODE
+    $available = [regex]::Matches(($levels -join ' '), '0[xX][0-9a-fA-F]+').Value
+    Write-Host "Windows trust level query returned $status, available levels $available"
+    if ($status -or !($available -match '^0x0*20000$')) { throw 'Basic User level unavailable' }
     $env:AIMP_CHECK_USER = $identity.User.Value
     $env:AIMP_CHECK_LOCAL = $env:LOCALAPPDATA
     $env:AIMP_CHECK_ROAMING = $env:APPDATA
