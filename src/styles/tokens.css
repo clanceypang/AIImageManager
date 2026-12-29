@@ -1,0 +1,71 @@
+/* Design tokens — aligned with the Phase 2 prototype (04-UI设计方向.md).
+   All components consume these variables; no hard-coded colors. */
+
+:root {
+  --font-ui: "MiSans", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei UI",
+    "Microsoft YaHei", system-ui, sans-serif;
+  --font-num: "Inter", "Segoe UI Variable", "Microsoft YaHei UI", sans-serif;
+  --radius: 8px;
+  --rail-w: 56px;
+  --top-h: 56px;
+  --status-h: 28px;
+}
+
+:root[data-theme="dark"] {
+  --bg-app: #0d0f12;
+  --bg-panel: #14171b;
+  --bg-elevated: #191d22;
+  --bg-hover: #20252b;
+  --bg-active: #262c34;
+  --border: #262b32;
+  --border-strong: #363d46;
+
+  --text: #eceff2;
+  --text-muted: #a6adb7;
+  --text-faint: #6d7580;
+
+  --accent: #7c9eff;
+  --accent-hover: #5b82f5;
+  --accent-soft: rgba(124, 158, 255, 0.16);
+  /* Solid button backgrounds with white text: darker for >=4.5:1 contrast. */
+  --accent-solid: #4169e8;
+  --accent-solid-hover: #3459cf;
+
+  --danger: #e36d77;
+  --success: #5bc98a;
+  --warning: #e3b45c;
+  --star: #d8b36a;
+
+  --shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+  --scrollbar: #363d46;
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  --bg-app: #f6f7f9;
+  --bg-panel: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-hover: #f0f2f5;
+  --bg-active: #e8ebef;
+  --border: #e4e7eb;
+  --border-strong: #cbd1d9;
+
+  --text: #15181d;
+  --text-muted: #5a6270;
+  --text-faint: #8b939f;
+
+  --accent: #2f63e8;
+  --accent-hover: #2454d0;
+  --accent-soft: rgba(47, 99, 232, 0.1);
+  --accent-solid: #2f63e8;
+  --accent-solid-hover: #2454d0;
+
+  --danger: #c94f5a;
+  --success: #2e9e63;
+  --warning: #b77e22;
+  --star: #b8862f;
+
+  --shadow: 0 18px 40px rgba(20, 30, 50, 0.14);
+  --scrollbar: #cbd1d9;
+  color-scheme: light;
+}

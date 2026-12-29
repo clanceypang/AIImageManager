@@ -1,0 +1,90 @@
+# Only on a disposable, GitHub-hosted VM. Never run installation on a developer profile.
+$ErrorActionPreference = 'Stop'
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:GITHUB_EVENT_NAME -ne 'workflow_dispatch') { throw 'Hosted test only' }
+$dir = (Resolve-Path .agent-tmp/packages).Path
+$dest = Join-Path $env:LOCALAPPDATA 'AIImageManager Public'
+$app = Join-Path $dest 'aiimage-public.exe'
+$synthetic = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid())
+$profile = Join-Path $env:APPDATA 'com.clanceypang.aiimagemanager.public'
+$otherId = 'com.'+'aiimage.'+'manager'
+$otherProfile = Join-Path $env:APPDATA $otherId
+if ((Test-Path $dest) -or (Test-Path $profile) -or (Test-Path $otherProfile)) { throw 'Profile already in use' }
+$fresh = Join-Path $synthetic 'fresh'
+$legacy = Join-Path $synthetic 'marked'
+$marker = Join-Path $legacy '_docs'
+New-Item -Path $fresh,$marker,$otherProfile -ItemType Directory -Force | Out-Null
+$sentinel = Join-Path $otherProfile 'sentinel.txt'
+Set-Content -LiteralPath $sentinel -Value 'other profile'
+Set-Content -LiteralPath (Join-Path $marker 'test.txt') -Value 'unchanged'
+Add-Type -AssemblyName System.Drawing
+foreach ($root in @($fresh,$legacy)) {
+    $image = [Drawing.Bitmap]::new(64,48)
+    $image.SetPixel(2,3,[Drawing.Color]::Coral)
+    $image.Save((Join-Path $root 'sample.png'),[Drawing.Imaging.ImageFormat]::Png)
+    $image.Dispose()
+}
+function Get-FixtureDigest {
+    ((Get-ChildItem $synthetic,$otherProfile -Recurse -File | Sort-Object FullName | ForEach-Object {
+        $_.FullName + (Get-FileHash -LiteralPath $_.FullName).Hash
+    }) -join '|')
+}
+$before = Get-FixtureDigest
+$otherLock = [Threading.Mutex]::new($true, "$otherId-sim")
+[Environment]::SetEnvironmentVariable(('AI'+'IMAGE_DATA_DIR'),$otherProfile,'Process')
+$env:WEBVIEW2_USER_DATA_FOLDER = $otherProfile
+function Invoke-SetupCheck([string]$file) {
+    $proc = Start-Process -FilePath $file -ArgumentList '/S' -WindowStyle Hidden -PassThru
+    if (!$proc.WaitForExit(240000) -or $proc.ExitCode -ne 0) { throw 'NSIS failed or timed out' }
+}
+function Invoke-GalleryCheck([string]$stage) {
+    $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)
+    $listener.Start()
+    $port = $listener.LocalEndpoint.Port
+    $listener.Stop()
+    $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$port --remote-debugging-address=127.0.0.1"
+    $proc = Start-Process -FilePath $app -WindowStyle Hidden -PassThru
+    try {
+        node scripts/windows/check-ui.mjs $port $fresh $legacy $stage
+        if ($LASTEXITCODE -ne 0) { throw 'Application check failed' }
+        if ((Get-FixtureDigest) -ne $before) { throw 'Fixture or other profile changed' }
+    } finally {
+        if (!$proc.HasExited) {
+            $proc.Refresh()
+            $null = $proc.CloseMainWindow()
+            if (!$proc.WaitForExit(12000)) { throw 'App did not close cleanly' }
+        }
+        Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
+    }
+}
+try {
+    # Keep the decoy WebView profile restricted to the tested app process.
+    Remove-Item Env:WEBVIEW2_USER_DATA_FOLDER
+    Invoke-SetupCheck "$dir/setup.exe"
+    if (!(Test-Path $app)) { throw 'No current-user install' }
+    if (Test-Path "$dest/ai_public_runtime") { throw 'Unexpected bundled runtime' }
+    $env:WEBVIEW2_USER_DATA_FOLDER = $otherProfile
+    Invoke-GalleryCheck 'first'
+    Remove-Item Env:WEBVIEW2_USER_DATA_FOLDER
+    Invoke-SetupCheck "$dir/setup.exe"
+    if (!(Test-Path "$profile/app.db")) { throw 'Reinstall erased profile' }
+    Expand-Archive -LiteralPath "$dir/runtime.zip" -DestinationPath $dest
+    $runtime = Join-Path $dest 'ai_public_runtime'
+    $forbidden = Get-ChildItem $runtime -Recurse -File | Where-Object {
+        $_.Name -match '^(msvc[p,r]|vcruntime|concrt|vcomp|vccorlib|vcamp|ucrtbase|api-ms-win-crt-).*\.dll$|\.(onnx|pt|npz|npy|jpg|png|pkl|db|sqlite)$'
+    }
+    if ($forbidden) { throw 'Unexpected data or VC runtime in ZIP' }
+    $savedPath = $env:Path
+    try {
+        $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+        $result = '{"id":1,"cmd":"runtime_check"}' | & "$runtime/ai_public_runtime.exe" | ConvertFrom-Json
+        if (!$result.ok -or $result.data.square -ne 9 -or $result.data.clusters -ne 2) { throw 'CPU runtime self-test failed' }
+        Write-Host 'CPU runtime passed with system-only PATH'
+    } finally { $env:Path = $savedPath }
+    $env:WEBVIEW2_USER_DATA_FOLDER = $otherProfile
+    Invoke-GalleryCheck 'again'
+    Remove-Item Env:WEBVIEW2_USER_DATA_FOLDER
+    Invoke-SetupCheck "$dest/uninstall.exe"
+    for ($i=0; $i -lt 60 -and (Test-Path $app); $i++) { Start-Sleep -Seconds 1 }
+    if ((Test-Path $app) -or !(Test-Path "$profile/app.db") -or (Get-FixtureDigest) -ne $before) { throw 'Uninstall preservation check failed' }
+    Write-Host 'NSIS install, same-version reinstall and uninstall preserved external synthetic data and other profile.'
+} finally { $otherLock.Dispose() }

@@ -1,0 +1,266 @@
+/* Detail preview (docs/13 §3): fit overview + zoom/pan + pixel-detail region. */
+
+.dp-root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid var(--border, #262b32);
+  background: var(--bg-hover, #20252b);
+  color: var(--text, #eceff2);
+}
+
+.dp-viewport {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background:
+    radial-gradient(
+      600px 400px at 50% 40%,
+      rgba(124, 158, 255, 0.05),
+      transparent 70%
+    ),
+    var(--bg-hover, #20252b);
+}
+
+.dp-viewport.dp-fit-ready {
+  cursor: zoom-in;
+}
+
+.dp-viewport.dp-zoomed {
+  cursor: grab;
+}
+
+.dp-viewport.dp-dragging {
+  cursor: grabbing;
+}
+
+.dp-viewport.dp-holding {
+  cursor: crosshair;
+}
+
+.dp-stage {
+  position: absolute;
+  will-change: left, top, width, height;
+}
+
+.dp-overview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dp-region {
+  position: absolute;
+  object-fit: fill;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dp-placeholder {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0.55;
+  pointer-events: none;
+  user-select: none;
+}
+
+.dp-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.dp-loading {
+  color: var(--text-muted, #a6adb7);
+  font-size: 12px;
+}
+
+.dp-spinner {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong, #363d46);
+  border-top-color: var(--accent, #7c9eff);
+  animation: dp-spin 0.8s linear infinite;
+}
+
+@keyframes dp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dp-spinner {
+    animation-duration: 2.4s;
+  }
+}
+
+.dp-error {
+  pointer-events: auto;
+}
+
+.dp-error-card {
+  max-width: 320px;
+  padding: 18px 20px;
+  border-radius: 12px;
+  border: 1px solid var(--border, #262b32);
+  background: var(--bg-panel, #14171b);
+  box-shadow: var(--shadow, 0 18px 50px rgba(0, 0, 0, 0.45));
+}
+
+.dp-error-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text, #eceff2);
+}
+
+.dp-error-detail {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-muted, #a6adb7);
+  word-break: break-word;
+}
+
+.dp-error-hint {
+  margin-top: 8px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-faint, #6d7580);
+}
+
+.dp-controls {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid var(--border, #262b32);
+  background: var(--bg-elevated, #191d22);
+  box-shadow: var(--shadow, 0 18px 50px rgba(0, 0, 0, 0.45));
+}
+
+.dp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 26px;
+  min-width: 26px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted, #a6adb7);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.dp-btn:hover:not(:disabled) {
+  background: var(--bg-hover, #20252b);
+  color: var(--text, #eceff2);
+}
+
+.dp-btn:focus-visible {
+  outline: 2px solid var(--accent, #7c9eff);
+  outline-offset: -2px;
+}
+
+.dp-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.dp-zoom {
+  min-width: 42px;
+  text-align: center;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text, #eceff2);
+}
+
+.dp-fit {
+  margin-left: 2px;
+  padding: 0 8px;
+  border-left: 1px solid var(--border, #262b32);
+  border-radius: 0 6px 6px 0;
+}
+
+.dp-hint {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 1;
+  max-width: calc(100% - 190px);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg-panel, #14171b) 78%, transparent);
+  color: var(--text-faint, #6d7580);
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.dp-badge {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  z-index: 2;
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border, #262b32);
+  background: var(--bg-elevated, #191d22);
+  color: var(--text-muted, #a6adb7);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.dp-badge.dp-badge-error {
+  border-color: var(--warning, #e3b45c);
+  color: var(--warning, #e3b45c);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.dp-badge.dp-badge-error:hover {
+  background: var(--bg-hover, #20252b);
+}

@@ -1,0 +1,85 @@
+/* V3-16 local visual alignment for Characters wall & detail only (docs/19 D5 Option A).
+   Scoped strictly to [data-v3-characters="true"] so global tokens.css and
+   other pages (Settings / AI / Organize / Duplicates / Import) stay untouched. */
+
+[data-v3-characters="true"] {
+  --bg-app: #121416;
+  --bg-panel: #1b1d20;
+  --bg-elevated: #282b2f;
+  --bg-hover: #34383d;
+  --bg-active: #3d4248;
+  --border: #303337;
+  --border-strong: #43484f;
+
+  --text: #f3f4f4;
+  --text-muted: #acb1b9;
+  --text-faint: #8f979f;
+
+  --accent: #93e2c9;
+  --accent-hover: #a9ebd6;
+  --accent-soft: #1d2928;
+  --accent-solid: #93e2c9;
+  --accent-solid-hover: #a9ebd6;
+  --accent-fg: #112620;
+
+  --v3-heart: #e8637b;
+  --v3-keep: #93e2c9;
+  --v3-pin: #f1cb8c;
+
+  background: var(--bg-app);
+  color: var(--text);
+}
+
+:root[data-theme="light"] [data-v3-characters="true"] {
+  --bg-app: #f7f8f9;
+  --bg-panel: #ffffff;
+  --bg-elevated: #eceff1;
+  --bg-hover: #dfe5e8;
+  --bg-active: #d5dce0;
+  --border: #dce0e5;
+  --border-strong: #bcc4cc;
+
+  --text: #15191f;
+  --text-muted: #535e66;
+  --text-faint: #58636a;
+
+  --accent: #126956;
+  --accent-hover: #0e5747;
+  --accent-soft: #e2f4ed;
+  --accent-solid: #126956;
+  --accent-solid-hover: #0e5747;
+  --accent-fg: #ffffff;
+
+  --v3-heart: #c53350;
+  --v3-keep: #126956;
+  --v3-pin: #92560b;
+}
+
+[data-v3-characters="true"] :is(button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Unlayered scoped color rules override global.css unlayered `button { color: inherit }`. */
+[data-v3-characters="true"] .v3-accent-btn,
+[data-v3-characters="true"] .v3-accent-btn:hover {
+  color: var(--accent-fg, #fff);
+}
+
+[data-v3-characters="true"] .v3-accent-hover:hover {
+  color: var(--accent-fg, #fff);
+}
+
+/* Privacy mode also blurs the CSS background hero backdrop. */
+.privacy-on [data-v3-characters="true"] .v3-char-hero-bg {
+  filter: blur(28px) saturate(0.7);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-v3-characters="true"] *,
+  [data-v3-characters="true"] *::before,
+  [data-v3-characters="true"] *::after {
+    transition-duration: 0.001ms !important;
+    animation-duration: 0.001ms !important;
+  }
+}

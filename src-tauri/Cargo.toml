@@ -1,0 +1,41 @@
+[package]
+name = "aiimage-public"
+version = "0.1.0"
+description = "AI 图管家 · 公开版 · Windows 本地 AI 图库与人物归档工具"
+authors = ["Clancey"]
+license = "MIT"
+edition = "2021"
+rust-version = "1.87"
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
+[lib]
+name = "aiimage_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+embed-resource = "3"
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+thiserror = "2"
+uuid = { version = "1", features = ["v4"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "bmp", "webp"] }
+rayon = "1"
+walkdir = "2"
+blake3 = "1"
+fast_image_resize = "6.2"
+zune-core = "0.5.5"
+zune-jpeg = "0.5.17"
+base64 = "0.23"
+png = "0.18"
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }

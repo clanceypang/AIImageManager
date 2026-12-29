@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI 图管家 · 公开版</title>
+    <script>
+      // Apply the persisted theme before first paint (avoids a dark flash
+      // when the stored/system theme is light).
+      (function () {
+        var t = "system";
+        try {
+          var v = localStorage.getItem("aiimage.theme");
+          if (v === "dark" || v === "light" || v === "system") t = v;
+        } catch (e) {}
+        var mq = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
+        var r = t === "system" ? (mq && mq.matches ? "dark" : "light") : t;
+        document.documentElement.setAttribute("data-theme", r);
+        document.documentElement.style.colorScheme = r;
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

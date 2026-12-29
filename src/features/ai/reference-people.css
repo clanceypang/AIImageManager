@@ -1,0 +1,86 @@
+.ref-people { overflow-wrap: anywhere; }
+
+.ref-people :is(input, select, button) {
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  padding: 0.35em 0.65em;
+}
+.ref-people input { width: 13em; }
+.ref-people input::placeholder { color: var(--text-muted); }
+.ref-people button:disabled { opacity: 0.5; cursor: default; }
+.ref-people button:enabled:hover { background: var(--bg-hover); }
+
+.ref-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(184px, 11.5rem, 304px)), 1fr));
+  gap: 14px;
+}
+.ref-grid li { min-width: 0; }
+.ref-grid .ref-person {
+  display: block;
+  width: 100%;
+  padding: 0 0 0.65em;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  text-align: left;
+}
+.ref-grid .ref-person:is(:hover, :focus-visible) { border-color: var(--accent); }
+.ref-cover {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  width: 100%;
+  overflow: hidden;
+  background: var(--bg-app);
+  color: var(--text-muted);
+}
+.ref-cover img {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: contain;
+}
+.ref-person strong {
+  display: block;
+  margin: 0.6em 0.8em 0.3em;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ref-count {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 0.5em;
+  margin-inline: 0.9em;
+  font-size: 0.8125rem;
+  line-height: 1.65;
+  color: var(--text-muted);
+}
+.ref-count b { font-weight: 500; color: var(--text); }
+.ref-count:last-child b { color: var(--accent); font-weight: 600; }
+
+.ref-diagnostics {
+  margin: auto;
+  background: var(--bg-panel);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 1em;
+  width: min(26rem, 90vw);
+  max-height: 85vh;
+  overflow: auto;
+}
+.ref-diagnostics::backdrop { background: rgb(0 0 0 / 55%); }
+.ref-diagnostics dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25em;
+  font-variant-numeric: tabular-nums;
+}
+.ref-diagnostics dd { text-align: right; }

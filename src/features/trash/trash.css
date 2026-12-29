@@ -1,0 +1,23 @@
+/* Recycle-bin thumbnails & read-only viewer. Scoped to Trash components so
+   the rest of the app keeps its existing privacy behavior. */
+
+.trash-thumb-btn {
+  cursor: pointer;
+}
+
+/* Privacy mode: thumbnails, loading placeholders, overview and region tiles
+   are all obscured; the thumbnail/placeholder remain blurred during switches
+   so the real image never flashes sharply. */
+.privacy-on .trash-thumb-img {
+  filter: blur(16px) saturate(0.8) !important;
+  transition: filter 0.2s;
+}
+
+.privacy-on .trash-viewer-img {
+  filter: blur(28px) saturate(0.45) !important;
+  transition: filter 0.2s;
+}
+
+.privacy-on .trash-viewer-stage {
+  overflow: hidden;
+}

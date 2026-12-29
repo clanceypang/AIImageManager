@@ -1,0 +1,77 @@
+name: Windows release checks
+on:
+  workflow_dispatch:
+    inputs:
+      installer_id:
+        description: Numeric GitHub release asset ID for the installer
+        required: true
+      installer_sha:
+        description: Installer SHA-256
+        required: true
+      runtime_id:
+        description: Numeric GitHub release asset ID for the optional ZIP
+        required: true
+      runtime_sha:
+        description: Runtime SHA-256
+        required: true
+      method:
+        description: Test draft files or produce and test new files on this runner
+        type: choice
+        options: [draft, build]
+        default: draft
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.repository == 'clanceypang/AIImageManager'
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify draft asset digests
+        if: inputs.method == 'draft'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INSTALLER_ID: ${{ inputs.installer_id }}
+          INSTALLER_SHA: ${{ inputs.installer_sha }}
+          RUNTIME_ID: ${{ inputs.runtime_id }}
+          RUNTIME_SHA: ${{ inputs.runtime_sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = New-Item -ItemType Directory -Path .agent-tmp/packages
+          foreach ($item in @('installer','runtime')) {
+            $asset = [Environment]::GetEnvironmentVariable($item.ToUpperInvariant() + '_ID')
+            $hash = [Environment]::GetEnvironmentVariable($item.ToUpperInvariant() + '_SHA')
+            if ($asset -notmatch '^[1-9][0-9]{0,15}$' -or $hash -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid digest or ID' }
+            $name = if ($item -eq 'installer') { 'setup.exe' } else { 'runtime.zip' }
+            $file = Join-Path $dir.FullName $name
+            gh api -H 'Accept: application/octet-stream' "repos/$env:GITHUB_REPOSITORY/releases/assets/$asset" > $file 2>$null
+            if ($LASTEXITCODE -ne 0) { throw 'Draft asset inaccessible with read-only token' }
+            if ((Get-FileHash $file).Hash -ne $hash) { throw 'Asset hash mismatch' }
+            Write-Host "$name $hash verified"
+          }
+      - name: Select the pinned Python interpreter
+        if: inputs.method == 'build'
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.11.9'
+          architecture: x64
+      - name: Build both candidates from this revision
+        if: inputs.method == 'build'
+        run: ./scripts/windows/build.ps1
+      - name: Install, exercise synthetic libraries, reinstall and remove
+        run: ./scripts/windows/verify.ps1
+      - name: Preserve tested runner-built candidates
+        if: success() && inputs.method == 'build'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tested-windows
+          path: .agent-tmp/packages/*
+          if-no-files-found: error
+          retention-days: 2
+          compression-level: 0
