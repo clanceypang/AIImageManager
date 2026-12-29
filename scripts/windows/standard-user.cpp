@@ -27,7 +27,10 @@ int wmain(int argc, wchar_t** argv) {
     startup.cb = sizeof(startup);
     startup.dwFlags = STARTF_USESHOWWINDOW | STARTF_USESTDHANDLES;
     startup.wShowWindow = SW_HIDE;
-    startup.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+    SECURITY_ATTRIBUTES input{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+    startup.hStdInput = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+        &input, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    REQUIRE(startup.hStdInput != INVALID_HANDLE_VALUE)
     startup.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE);
     startup.hStdError = GetStdHandle(STD_ERROR_HANDLE);
     REQUIRE(SetHandleInformation(startup.hStdOutput, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT))
@@ -38,7 +41,8 @@ int wmain(int argc, wchar_t** argv) {
     cmd += L"\" -NoProfile -NonInteractive -File scripts\\windows\\verify.ps1 -StandardUser";
     if (std::wstring(argv[2]) == L"True") cmd += L" -Preflight";
     REQUIRE(CreateProcessAsUserW(ordinary, argv[1], cmd.data(), nullptr, nullptr,
-        TRUE, 0, nullptr, nullptr, &startup, &child))
+        TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &startup, &child))
+    CloseHandle(startup.hStdInput);
     CloseHandle(ordinary);
     CloseHandle(child.hThread);
     REQUIRE(WaitForSingleObject(child.hProcess, INFINITE) == WAIT_OBJECT_0)

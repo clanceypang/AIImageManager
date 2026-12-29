@@ -21,11 +21,36 @@ if (!$StandardUser -and $admin) {
     if ($LASTEXITCODE) { throw 'Standard user verification failed' }
     return
 }
-if ($admin -or !((whoami.exe /groups /fo csv) -match 'S-1-16-8192"')) { throw 'Require a medium-integrity standard account' }
+# Do not inherit the elevated parent console or print identity information.
+function Invoke-CheckProcess([string]$Executable, [string[]]$Arguments, [string]$Line) {
+    $si = [Diagnostics.ProcessStartInfo]::new($Executable)
+    $si.UseShellExecute = $false
+    $si.CreateNoWindow = $true
+    $si.RedirectStandardInput = $true
+    $si.RedirectStandardOutput = $true
+    $si.RedirectStandardError = $true
+    foreach ($arg in $Arguments) { $si.ArgumentList.Add($arg) }
+    $child = [Diagnostics.Process]::Start($si)
+    try {
+        $out = $child.StandardOutput.ReadToEndAsync()
+        $err = $child.StandardError.ReadToEndAsync()
+        if ($Line) { $child.StandardInput.WriteLine($Line) }
+        $child.StandardInput.Close()
+        if (!$child.WaitForExit(180000)) { throw 'Test command timed out' }
+        if ($child.ExitCode -ne 0) {
+            if ($Executable -like '*node.exe') { Write-Host $out.Result; Write-Host $err.Result }
+            throw "Check process exited with $($child.ExitCode)"
+        }
+        $out.Result
+    } finally { $child.Dispose() }
+}
+$groups = Invoke-CheckProcess "$env:SystemRoot\System32\whoami.exe" @('/groups','/fo','csv')
+if ($admin -or !($groups -match 'S-1-16-8192"')) { throw 'Require a medium-integrity standard account' }
 if ($StandardUser -and ($env:AIMP_CHECK_USER -ne $identity.User.Value -or $env:AIMP_CHECK_LOCAL -ne $env:LOCALAPPDATA -or $env:AIMP_CHECK_ROAMING -ne $env:APPDATA)) { throw 'Test user or profile changed' }
 Write-Host 'Same user and profile, medium integrity, administrator role disabled'
 if ($Preflight) {
 
+    Invoke-CheckProcess (Get-Command node.exe).Source @('--version')
     if (!(Test-Path scripts/windows/check-ui.mjs)) { throw 'No access to testing scripts' }
     return
 }
@@ -90,9 +115,8 @@ function Invoke-GalleryCheck([string]$stage) {
         $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($proc.Id) AND Name='msedgewebview2.exe'")
         $requested = @($children | Where-Object { $_.CommandLine -like "*--remote-debugging-port=$port*" })
         Write-Host "Window $([bool]$proc.MainWindowHandle), profile $(Test-Path "$profile/app.db"), WebView2 children $($children.Count), debug flag $($requested.Count)"
-        node scripts/windows/check-ui.mjs $port $fresh $legacy $stage
+        Invoke-CheckProcess (Get-Command node.exe).Source @('scripts/windows/check-ui.mjs', $port, $fresh, $legacy, $stage)
         if ($proc.HasExited) { throw "Application stopped unexpectedly with exit code $($proc.ExitCode)" }
-        if ($LASTEXITCODE -ne 0) { throw 'Application check failed' }
         if ((Get-FixtureDigest) -ne $before) { throw 'Fixture or other profile changed' }
     } finally {
         if (!$proc.HasExited) {
@@ -123,7 +147,7 @@ try {
     $savedPath = $env:Path
     try {
         $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
-        $result = '{"id":1,"cmd":"runtime_check"}' | & "$runtime/ai_public_runtime.exe" | ConvertFrom-Json
+        $result = Invoke-CheckProcess "$runtime/ai_public_runtime.exe" @() '{"id":1,"cmd":"runtime_check"}' | ConvertFrom-Json
         if (!$result.ok -or $result.data.square -ne 9 -or $result.data.clusters -ne 2) { throw 'CPU runtime self-test failed' }
         Write-Host 'CPU runtime passed with system-only PATH'
     } finally { $env:Path = $savedPath }
