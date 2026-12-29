@@ -25,6 +25,7 @@ if (!$StandardUser -and $admin) {
 function Invoke-CheckProcess([string]$Executable, [string[]]$Arguments, [string]$Line) {
     $si = [Diagnostics.ProcessStartInfo]::new($Executable)
     $si.UseShellExecute = $false
+    $si.WorkingDirectory = $env:LOCALAPPDATA
     $si.CreateNoWindow = $false
     $si.RedirectStandardInput = $true
     $si.RedirectStandardOutput = $true
@@ -49,6 +50,12 @@ function Invoke-CheckProcess([string]$Executable, [string[]]$Arguments, [string]
     } finally { $child.Dispose() }
 }
 Write-Host "Starting account checks, elevated role $admin"
+if ($Preflight) {
+    $node = (Get-Command node.exe).Source
+    $probe = Start-Process -FilePath $node -ArgumentList '--version' -WorkingDirectory $env:LOCALAPPDATA -WindowStyle Hidden -Wait -PassThru
+    if ($probe.ExitCode) { throw 'Node cannot run from the current profile' }
+    Write-Host 'Standard account started Node from LocalAppData'
+}
 $groups = Invoke-CheckProcess "$env:SystemRoot\System32\whoami.exe" @('/groups','/fo','csv')
 if ($admin -or !($groups -match 'S-1-16-8192"')) { throw 'Require a medium-integrity standard account' }
 if ($StandardUser -and ($env:AIMP_CHECK_USER -ne $identity.User.Value -or $env:AIMP_CHECK_LOCAL -ne $env:LOCALAPPDATA -or $env:AIMP_CHECK_ROAMING -ne $env:APPDATA)) { throw 'Test user or profile changed' }
@@ -120,7 +127,7 @@ function Invoke-GalleryCheck([string]$stage) {
         $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($proc.Id) AND Name='msedgewebview2.exe'")
         $requested = @($children | Where-Object { $_.CommandLine -like "*--remote-debugging-port=$port*" })
         Write-Host "Window $([bool]$proc.MainWindowHandle), profile $(Test-Path "$profile/app.db"), WebView2 children $($children.Count), debug flag $($requested.Count)"
-        Invoke-CheckProcess (Get-Command node.exe).Source @('scripts/windows/check-ui.mjs', $port, $fresh, $legacy, $stage)
+        Invoke-CheckProcess (Get-Command node.exe).Source @((Resolve-Path scripts/windows/check-ui.mjs).Path, $port, $fresh, $legacy, $stage)
         if ($proc.HasExited) { throw "Application stopped unexpectedly with exit code $($proc.ExitCode)" }
         if ((Get-FixtureDigest) -ne $before) { throw 'Fixture or other profile changed' }
     } finally {
