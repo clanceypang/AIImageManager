@@ -13,7 +13,17 @@ python -m venv .agent-tmp/venv
 $python = '.agent-tmp/venv/Scripts/python.exe'
 & $python -m pip install -r sidecar/requirements-build.txt
 & $python -m PyInstaller --distpath .agent-tmp/runtime --workpath .agent-tmp/build sidecar/ai_sidecar.spec
-$runtime = (Resolve-Path .agent-tmp/runtime/ai_public_runtime).Path
+# Hosted Python installations may collect Windows API-set forwarders from
+# the SDK. Keep these OS components out of the redistributable staging tree.
+$source = (Resolve-Path .agent-tmp/runtime/ai_public_runtime).Path
+$runtime = (New-Item -ItemType Directory .agent-tmp/staging/ai_public_runtime).FullName
+foreach ($item in (Get-ChildItem -LiteralPath $source -Recurse -File -Force)) {
+    if ($item.Name -match '^(api-ms-win-|ext-ms-win-).*\.dll$') { continue }
+    $relative = [IO.Path]::GetRelativePath($source, $item.FullName)
+    $target = Join-Path $runtime $relative
+    [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target)) | Out-Null
+    Copy-Item -LiteralPath $item.FullName -Destination $target
+}
 Copy-Item LICENSE "$runtime/LICENSE.txt"
 Copy-Item sidecar/THIRD_PARTY.txt,MODELS.md,PRIVACY.md,sidecar/requirements-build.txt $runtime
 [IO.Compression.ZipFile]::CreateFromDirectory($runtime, "$dir/runtime.zip", 'Optimal', $true)

@@ -79,7 +79,7 @@ try {
     Expand-Archive -LiteralPath "$dir/runtime.zip" -DestinationPath $dest
     $runtime = Join-Path $dest 'ai_public_runtime'
     $forbidden = Get-ChildItem $runtime -Recurse -File | Where-Object {
-        $_.Name -match '^(msvc[p,r]|vcruntime|concrt|vcomp|vccorlib|vcamp|ucrtbase|api-ms-win-crt-).*\.dll$|\.(onnx|pt|npz|npy|jpg|png|pkl|db|sqlite)$'
+        $_.Name -match '^(msvc[pr]|vcruntime|concrt|vcomp|vccorlib|vcamp|ucrtbase|api-ms-win-|ext-ms-win-).*\.dll$|\.(onnx|pt|npz|npy|jpg|png|pkl|db|sqlite)$'
     }
     if ($forbidden) { throw 'Unexpected data or VC runtime in ZIP' }
     $savedPath = $env:Path
