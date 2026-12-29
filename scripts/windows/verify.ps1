@@ -6,19 +6,22 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hoste
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $admin = [Security.Principal.WindowsPrincipal]::new($identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (!$StandardUser -and $admin) {
-    # Build a test-only launcher, never part of either package.
-    New-Item -ItemType Directory -Path .agent-tmp -Force | Out-Null
-    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-    $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-    if (!$vs) { throw 'C++ tools unavailable' }
-    & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
-    cl.exe /nologo /std:c++17 /EHsc /W4 /Fo.agent-tmp\standard-user.obj /Fe.agent-tmp\standard-user.exe scripts\windows\standard-user.cpp Advapi32.lib
-    if ($LASTEXITCODE) { throw 'Unable to build the standard user launcher' }
+    # Use Windows' built-in Basic User level, with no alternate account.
+    if (!((runas.exe /showtrustlevels) -match '0x20000\b')) { throw 'Basic User level unavailable' }
     $env:AIMP_CHECK_USER = $identity.User.Value
     $env:AIMP_CHECK_LOCAL = $env:LOCALAPPDATA
     $env:AIMP_CHECK_ROAMING = $env:APPDATA
-    & .agent-tmp/standard-user.exe "$PSHOME\pwsh.exe" $Preflight.IsPresent.ToString()
-    if ($LASTEXITCODE) { throw "Standard user verification failed ($LASTEXITCODE)" }
+    $env:AIMP_PHASE = if ($Preflight) { 'preflight' } else { 'test' }
+    $state = Join-Path $env:LOCALAPPDATA ('.agent-tmp\' + [guid]::NewGuid())
+    New-Item -ItemType Directory -Path $state -Force | Out-Null
+    $env:AIMP_TEST_STATE = $state
+    if ($PSScriptRoot -notmatch '^[A-Za-z]:[\\A-Za-z0-9_.-]+$') { throw 'Unexpected runner path' }
+    $job = Start-Process -FilePath "$env:SystemRoot\System32\runas.exe" -ArgumentList ('/trustlevel:0x20000 "pwsh.exe -NoProfile -NonInteractive -File ' + $PSScriptRoot + '\basic-user.ps1"') -WindowStyle Hidden -PassThru
+    if (!$job.WaitForExit(30000) -or $job.ExitCode -ne 0) { throw 'Unable to start the Windows Basic User check' }
+    $timeout = if ($Preflight) { 45 } else { 900 }
+    for ($i=0; $i -lt $timeout -and !(Test-Path "$state/result"); $i++) { Start-Sleep -Seconds 1 }
+    if (Test-Path "$state/report") { Get-Content "$state/report" }
+    if (!(Test-Path "$state/result") -or (Get-Content "$state/result" -Raw).Trim() -ne 'passed') { throw 'Basic User acceptance failed or timed out' }
     return
 }
 # Do not inherit the elevated parent console or print identity information.
@@ -52,8 +55,8 @@ function Invoke-CheckProcess([string]$Executable, [string[]]$Arguments, [string]
 Write-Host "Starting account checks, elevated role $admin"
 if ($Preflight) {
     $node = (Get-Command node.exe).Source
-    $probe = Start-Process -FilePath $node -ArgumentList '--version' -WorkingDirectory $env:LOCALAPPDATA -WindowStyle Hidden -Wait -PassThru
-    if ($probe.ExitCode) { throw 'Node cannot run from the current profile' }
+    $probe = Start-Process -FilePath $node -ArgumentList '--version' -WorkingDirectory $env:LOCALAPPDATA -WindowStyle Hidden -PassThru
+    if (!$probe.WaitForExit(15000) -or $probe.ExitCode) { throw 'Node cannot run from the current profile' }
     Write-Host 'Standard account started Node from LocalAppData'
 }
 $groups = Invoke-CheckProcess "$env:SystemRoot\System32\whoami.exe" @('/groups','/fo','csv')

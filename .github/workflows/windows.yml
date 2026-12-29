@@ -34,6 +34,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Check standard user launch on this VM
+        timeout-minutes: 3
         run: ./scripts/windows/verify.ps1 -Preflight
       - name: Verify draft asset digests
         if: inputs.method == 'draft'
